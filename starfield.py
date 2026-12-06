@@ -10,7 +10,10 @@ Layers:
 """
 from __future__ import annotations
 
+import math
+
 import moderngl
+import numpy as np
 
 from unicornviz.effects.base import BaseEffect, AudioData
 
@@ -42,6 +45,10 @@ uniform vec3  iLayerDensity;
 uniform float iNebulaTone;
 uniform float iTwinkleBias;
 uniform float iRayEnergy;
+// Music-ray phases (spokes, flutter), integrated on the CPU at their
+// audio-driven rates and reduced mod 2*pi.  t * (k + bass) re-randomized
+// the rays on every audio wobble (audit 2026-09-30 E3, Class A).
+uniform vec2  iRayPhase;
 
 in  vec2 v_uv;
 out vec4 fragColor;
@@ -174,11 +181,11 @@ vec3 musicRays(vec2 uv, float t, float energy) {
     float radius = length(uv);
 
     float spoke_count = 12.0 + iMid * 10.0;
-    float spoke = abs(cos(angle * spoke_count + t * (0.7 + iBass * 1.3)));
+    float spoke = abs(cos(angle * spoke_count + iRayPhase.x));
     float beam = pow(spoke, 18.0 - iTreble * 5.0);
     beam *= exp(-radius * (1.7 - iBass * 0.5));
 
-    float flutter = 0.65 + 0.35 * sin(t * (4.0 + iTreble * 3.0) + angle * 4.0);
+    float flutter = 0.65 + 0.35 * sin(iRayPhase.y + angle * 4.0);
     vec3 tint = mix(vec3(0.24, 0.86, 1.00), vec3(0.88, 0.38, 1.00), 0.45 + 0.35 * iMid);
     return tint * beam * flutter * energy * (0.55 + iBass * 0.75);
 }
@@ -310,6 +317,9 @@ class Starfield(BaseEffect):
         self._target_twinkle_bias = self._twinkle_bias
         self._style_timer = 0.0
         self._style_interval = float(self.rng.uniform(10.0, 18.0))
+        # Start where (iTime * iSpeed + flow * 0.9) * rate would have put them.
+        tau0 = self.time * float(self.parameters['speed']) + self._flow * 0.9
+        self._ray_phase = np.array([tau0 * 0.7, tau0 * 4.0]) % math.tau
 
     def update(self, dt: float, audio: AudioData) -> None:
         super().update(dt, audio)
@@ -353,7 +363,14 @@ class Starfield(BaseEffect):
         self._drift_x += (self._target_drift_x - self._drift_x) * blend
         self._drift_y += (self._target_drift_y - self._drift_y) * blend
         self._roll += (self._target_roll - self._roll) * blend
+        flow_prev = self._flow
         self._flow += (self._target_flow - self._flow) * blend
+        # The rays' clock is iTime * iSpeed + flow * 0.9; advance each phase
+        # by that clock's step times its current audio-driven rate.
+        step = dt * float(self.parameters['speed']) + (self._flow - flow_prev) * 0.9
+        inc = step * np.array([0.7 + self._bass * 1.3, 4.0 + self._treble * 3.0])
+        if np.isfinite(inc).all():      # one bad audio frame must not stick
+            self._ray_phase = (self._ray_phase + inc) % math.tau
         self._layer_scale_mul += (self._target_layer_scale_mul - self._layer_scale_mul) * min(1.0, dt * 0.22)
         self._layer_density += (self._target_layer_density - self._layer_density) * min(1.0, dt * 0.20)
         self._nebula_tone += (self._target_nebula_tone - self._nebula_tone) * min(1.0, dt * 0.24)
@@ -376,6 +393,7 @@ class Starfield(BaseEffect):
         self._prog["iNebulaTone"].value = self._nebula_tone
         self._prog["iTwinkleBias"].value = self._twinkle_bias
         self._prog["iRayEnergy"].value = self._ray_energy
+        self._prog["iRayPhase"].value = (float(self._ray_phase[0]), float(self._ray_phase[1]))
         self._vao.render(moderngl.TRIANGLE_STRIP)
 
     def destroy(self) -> None:

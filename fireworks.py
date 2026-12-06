@@ -19,7 +19,7 @@ Visually distinct from Particle Storm / curl-noise effects:
 """
 from __future__ import annotations
 
-__version__ = '0.10.1'
+__version__ = '0.10.2'
 
 import math
 
@@ -530,7 +530,14 @@ class Fireworks(BaseEffect):
 
     def render(self) -> None:
         caller_fbo = self.ctx.fbo   # save app's FBO to restore after internal passes
-        w, h  = self.width, self.height
+        # Draw into the caller's viewport, not the window: with a render scale
+        # below 1 or inside Candy Frame the target rect is smaller than
+        # self.width x self.height (audit 2026-11-26 P2-19).  The trail
+        # buffers follow the viewport's size.
+        caller_vp = tuple(self.ctx.viewport)
+        w, h = max(1, int(caller_vp[2])), max(1, int(caller_vp[3]))
+        if self._tex_a.size != (w, h):
+            self._alloc_acc(w, h)
         fade  = float(self.parameters['trail_fade'])
 
         read_fbo,  read_tex  = (self._fbo_a, self._tex_a) if self._ping else (self._fbo_b, self._tex_b)
@@ -559,8 +566,8 @@ class Fireworks(BaseEffect):
 
         # 3. Restore app FBO; draw night-sky background.
         caller_fbo.use()
-        self.ctx.viewport = (0, 0, w, h)
-        self.ctx.clear(0.0, 0.0, 0.0, 1.0)
+        self.ctx.viewport = caller_vp
+        self.ctx.clear(0.0, 0.0, 0.0, 1.0, viewport=caller_vp)
         self._sky_prog['iTime'].value  = self.time
         self._sky_prog['iBass'].value  = self._bass
         self._sky_prog['iFlash'].value = self._flash
@@ -580,11 +587,15 @@ class Fireworks(BaseEffect):
 
     def resize(self, width: int, height: int) -> None:
         super().resize(width, height)
+        self._alloc_acc(width, height)
+
+    def _alloc_acc(self, w: int, h: int) -> None:
+        """Replace both trail accumulation buffers with empty w x h ones."""
         for fbo, tex in [(self._fbo_a, self._tex_a), (self._fbo_b, self._tex_b)]:
             fbo.release()
             tex.release()
-        self._fbo_a, self._tex_a = self._make_acc(width, height)
-        self._fbo_b, self._tex_b = self._make_acc(width, height)
+        self._fbo_a, self._tex_a = self._make_acc(w, h)
+        self._fbo_b, self._tex_b = self._make_acc(w, h)
 
     def destroy(self) -> None:
         for obj in [

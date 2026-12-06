@@ -86,7 +86,12 @@ void main() {
         out_pos  = origin;
         out_vel  = vec2(cos(angle), sin(angle)) * (spd + burst);
         out_life = rng(in_seed + 2.7) * 2.8 + 0.5;
-        out_seed = rng(in_seed + 99.9);
+        // Rotate the seed by the golden ratio rather than re-hashing it:
+        // rng() is heavily many-to-one in float32, and re-hashing collapsed
+        // all 150k particles onto ~24 seeds within two minutes (audit
+        // 2026-11-26 P2-16).  A rotation is one-to-one, so every particle
+        // keeps its own sequence of lives.
+        out_seed = fract(in_seed + 0.6180339887);
         out_hue  = rng(in_seed + 7.3);   // permanent colour identity
     } else {
         vec2 force = curl(in_pos * 0.7, iTime) * (1.0 + iBass * 2.0);
