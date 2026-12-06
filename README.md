@@ -1,4 +1,4 @@
-# particles-01 — Unicorn Viz effect pack
+# effects-particles — Unicorn Viz effect pack
 
 **Version 0.10.2**
 
