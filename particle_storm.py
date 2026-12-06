@@ -182,6 +182,9 @@ class ParticleStorm(BaseEffect):
     NAME   = "Particle Storm"
     AUTHOR = "unicorn-viz"
     TAGS = ['particles', 'intense']
+    # Motion is CPU-integrated: a speed change leaves self.time alone.
+    SPEED_TIME_BIAS = 1.0
+    SPEED_TIME_SCALE = 0.0
     PING_PONG_FRIENDS = [
         'Rainbow Trance',
         'Tunnel',

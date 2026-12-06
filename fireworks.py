@@ -19,7 +19,7 @@ Visually distinct from Particle Storm / curl-noise effects:
 """
 from __future__ import annotations
 
-__version__ = '0.10.0'
+__version__ = '0.10.1'
 
 import math
 
@@ -220,6 +220,9 @@ class Fireworks(BaseEffect):
     NAME   = "Fireworks"
     AUTHOR = "unicorn-viz"
     TAGS = ['particles', 'classic', 'celebration', 'energetic']
+    # Motion is CPU-integrated: a speed change leaves self.time alone.
+    SPEED_TIME_BIAS = 1.0
+    SPEED_TIME_SCALE = 0.0
     PING_PONG_FRIENDS = [
         'Starfield',
         'Cosmos',
